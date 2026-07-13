@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feather-xrol"
+version = "0.1.0"
+description = "Bluesky and Ophyd integration for Attocube interferometer and Hexapod"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "bluesky",
+    "ophyd",
+    "pyepics",
+    "tiled",
+    "python-dotenv"
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]

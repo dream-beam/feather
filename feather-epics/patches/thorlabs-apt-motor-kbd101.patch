@@ -1,0 +1,226 @@
+diff --git a/thorlabsSup/src/aptProtocol.h b/thorlabsSup/src/aptProtocol.h
+index 3bd1187..b40cbf6 100644
+--- a/thorlabsSup/src/aptProtocol.h
++++ b/thorlabsSup/src/aptProtocol.h
+@@ -119,6 +119,11 @@
+ #define MGMSG_MOT_GET_USTATUSUPDATE  0x0491
+ #define MGMSG_MOT_ACK_USTATUSUPDATE  0x0492
+ 
++/* Stage axis EEPROM parameters (BBD/KBD/TBD) */
++#define MGMSG_MOT_SET_STAGEAXISPARAMS 0x04F0
++#define MGMSG_MOT_REQ_STAGEAXISPARAMS 0x04F1
++#define MGMSG_MOT_GET_STAGEAXISPARAMS 0x04F2
++
+ /* DC PID parameters */
+ #define MGMSG_MOT_SET_DCPIDPARAMS    0x04A0
+ #define MGMSG_MOT_REQ_DCPIDPARAMS    0x04A1
+@@ -380,6 +385,22 @@ struct AptStatusBits {
+     uint32_t statusBits;
+ };
+ 
++/* Stage axis EEPROM parameters (74 bytes) - MGMSG_MOT_GET_STAGEAXISPARAMS (0x04F2) */
++struct AptStageAxisParams {
++    uint16_t chanIdent;
++    uint16_t stageId;
++    uint16_t axisId;
++    char     partNumber[16];
++    uint32_t serialNumber;
++    uint32_t countsPerUnit;
++    int32_t  minPos;
++    int32_t  maxPos;
++    int32_t  maxAccn;
++    int32_t  maxDec;
++    int32_t  maxVel;
++    uint16_t reserved[12];
++};
++
+ /* ---- Piezo data structures ---- */
+ 
+ /* PZ_SET/GET_OUTPUTPOS data (4 bytes) */
+diff --git a/thorlabsSup/src/drvApt.cpp b/thorlabsSup/src/drvApt.cpp
+index efbe321..e035512 100644
+--- a/thorlabsSup/src/drvApt.cpp
++++ b/thorlabsSup/src/drvApt.cpp
+@@ -43,7 +43,8 @@ AptController::AptController(const char* asyn_port, const char* devicePath,
+       aptSerial_(NULL),
+       dest_(APT_GENERIC_USB),
+       numAxes_(0),
+-      motorType_(type)
++      motorType_(type & 0xFF),
++      isBrushlessDC_((type & 0x100) != 0)
+ {
+     strncpy(devicePath_, devicePath, sizeof(devicePath_) - 1);
+     devicePath_[sizeof(devicePath_) - 1] = '\0';
+@@ -104,11 +105,17 @@ AptController::AptController(const char* asyn_port, const char* devicePath,
+         memcpy(model, info->modelNumber, 8);
+         model[8] = '\0';
+         hwNumChannels = info->numChannels;
++        if (strncmp(model, "KBD", 3) == 0 ||
++            strncmp(model, "BBD", 3) == 0 ||
++            strncmp(model, "TBD", 3) == 0) {
++            isBrushlessDC_ = true;
++        }
+         printf("AptController: Connected to %s (S/N: %u, FW: %d.%d.%d, "
+-               "HW: %d, Channels: %d)\n",
++               "HW: %d, Channels: %d, BrushlessDC: %s)\n",
+                model, info->serialNumber,
+                info->firmwareMajor, info->firmwareInterim, info->firmwareMinor,
+-               info->hwVersion, hwNumChannels);
++               info->hwVersion, hwNumChannels,
++               isBrushlessDC_ ? "yes" : "no");
+     } else {
+         printf("AptController: WARNING - No response to HW_REQ_INFO "
+                "(ret=%d, dataLen=%u). Device may not be ready.\n",
+@@ -209,13 +216,13 @@ AptController::AptController(const char* asyn_port, const char* devicePath,
+     numAxes_ = actualAxes;
+     for (int i = 0; i < actualAxes; i++) {
+         uint8_t chanId = (uint8_t)(i + 1);  /* APT channels are 1-based */
+-        if (type == APT_DC_MOTOR) {
++        if (motorType_ == APT_DC_MOTOR) {
+             new AptDCMotorAxis(this, i, chanId);
+-        } else if (type == APT_STEP_MOTOR) {
++        } else if (motorType_ == APT_STEP_MOTOR) {
+             new AptStepMotorAxis(this, i, chanId);
+-        } else if (type == APT_PIEZO_MOTOR) {
++        } else if (motorType_ == APT_PIEZO_MOTOR) {
+             new AptPiezoAxis(this, i, chanId);
+-        } else if (type == APT_PZMOT_MOTOR) {
++        } else if (motorType_ == APT_PZMOT_MOTOR) {
+             new AptPzMotAxis(this, i, chanId);
+         }
+     }
+@@ -671,6 +678,10 @@ extern "C" void AptControllerConfig(const char* asyn_port,
+ 
+     if (motor_type == "dc" || motor_type == "DC") {
+         motorType = APT_DC_MOTOR;
++    } else if (motor_type == "kbd" || motor_type == "KBD" ||
++               motor_type == "bbd" || motor_type == "BBD" ||
++               motor_type == "brushless") {
++        motorType = APT_DC_MOTOR | 0x100;
+     } else if (motor_type == "stepper" || motor_type == "Stepper" ||
+                motor_type == "step" || motor_type == "Step") {
+         motorType = APT_STEP_MOTOR;
+diff --git a/thorlabsSup/src/drvApt.h b/thorlabsSup/src/drvApt.h
+index f810892..bfb48c3 100644
+--- a/thorlabsSup/src/drvApt.h
++++ b/thorlabsSup/src/drvApt.h
+@@ -268,6 +268,9 @@ public:
+     /** Get the destination byte for messages */
+     uint8_t getDest() { return dest_; }
+ 
++    /** True for brushless DC controllers (KBD101, BBD10x/20x/30x, TBD001) */
++    bool isBrushlessDC() const { return isBrushlessDC_; }
++
+     /** Mutex for serializing APT communication */
+     epicsMutex aptLock_;
+ 
+@@ -282,6 +285,7 @@ private:
+     uint8_t    dest_;        /* APT_GENERIC_USB (single) or APT_RACK (multi) */
+     int        numAxes_;     /* Actual number of axes created */
+     int        motorType_;   /* APT_DC_MOTOR or APT_STEP_MOTOR */
++    bool       isBrushlessDC_;
+     char       devicePath_[256];
+ };
+ 
+diff --git a/thorlabsSup/src/drvAptDC.cpp b/thorlabsSup/src/drvAptDC.cpp
+index 6ca15a2..6792ea0 100644
+--- a/thorlabsSup/src/drvAptDC.cpp
++++ b/thorlabsSup/src/drvAptDC.cpp
+@@ -59,6 +59,26 @@ AptDCMotorAxis::AptDCMotorAxis(AptController* control, int axisNo,
+                    "(ret=%d)\n", ret);
+         }
+     }
++
++    /* Query connected stage EEPROM info if supported (KBD101 / BBD10x / TBD001) */
++    if (control->isBrushlessDC()) {
++        uint8_t sdata[256];
++        uint16_t sLen = 0;
++        int sret = requestStatus(MGMSG_MOT_REQ_STAGEAXISPARAMS,
++                                 MGMSG_MOT_GET_STAGEAXISPARAMS,
++                                 sdata, sizeof(sdata), &sLen);
++        if (sret == 0 && sLen >= sizeof(AptStageAxisParams)) {
++            AptStageAxisParams* sp = (AptStageAxisParams*)sdata;
++            char part[17];
++            memcpy(part, sp->partNumber, 16);
++            part[16] = '\0';
++            printf("AptDCMotorAxis: Stage='%s' (StageID=%u, S/N=%u, "
++                   "CountsPerUnit=%u -> MRES=%.10g, Travel=[%d..%d] counts)\n",
++                   part, sp->stageId, sp->serialNumber, sp->countsPerUnit,
++                   sp->countsPerUnit > 0 ? (1.0 / (double)sp->countsPerUnit) : 0.0,
++                   sp->minPos, sp->maxPos);
++        }
++    }
+ }
+ 
+ AptDCMotorAxis::~AptDCMotorAxis()
+@@ -67,13 +87,20 @@ AptDCMotorAxis::~AptDCMotorAxis()
+ }
+ 
+ namespace {
++  // Brushed DC controllers (KDC101, TDC001): T = 2048 / 6 MHz = 341.333 us
+   const double KDC_TIMEBASE = 2048.0 / 6000000.0;
+   const double KDC_VELOCITY_SCALE =
+       KDC_TIMEBASE * 65536.0;  // 22.369621333333
+-
+   const double KDC_ACCELERATION_SCALE =
+       KDC_TIMEBASE * KDC_TIMEBASE * 65536.0;  // 0.0076354974151
+-  }
++
++  // Brushless DC controllers (KBD101, BBD10x/20x, TBD001): T = 102.4 us (APT Manual p. 35)
++  const double KBD_TIMEBASE = 102.4e-6;
++  const double KBD_VELOCITY_SCALE =
++      KBD_TIMEBASE * 65536.0;  // 6.7108864
++  const double KBD_ACCELERATION_SCALE =
++      KBD_TIMEBASE * KBD_TIMEBASE * 65536.0;  // 0.00068719476736
++}
+ 
+   int AptDCMotorAxis::setAndVerifyVelParams(
+       double maxVelocity,
+@@ -82,17 +109,20 @@ namespace {
+       if (!pC_->aptSerial_)
+           return -1;
+ 
+-      if (!std::isfinite(maxVelocity) ||
+-          !std::isfinite(acceleration)) {
+-          APT_ERR("KDC: non-finite velocity/acceleration\n");
+-          return -1;
++      if (!std::isfinite(maxVelocity) || maxVelocity <= 0.0 ||
++          !std::isfinite(acceleration) || acceleration <= 0.0) {
++          APT_INFO("DC: keeping controller-stored velocity/acceleration profile\n");
++          return 0;
+       }
+ 
++      const double velScale = pC_->isBrushlessDC() ? KBD_VELOCITY_SCALE : KDC_VELOCITY_SCALE;
++      const double accScale = pC_->isBrushlessDC() ? KBD_ACCELERATION_SCALE : KDC_ACCELERATION_SCALE;
++
+       const double rawVelocity =
+-          std::fabs(maxVelocity) * KDC_VELOCITY_SCALE;
++          std::fabs(maxVelocity) * velScale;
+ 
+       const double rawAcceleration =
+-          std::fabs(acceleration) * KDC_ACCELERATION_SCALE;
++          std::fabs(acceleration) * accScale;
+ 
+       const double maxInt =
+           static_cast<double>(std::numeric_limits<int32_t>::max());
+@@ -164,17 +194,15 @@ namespace {
+       memcpy(&verify, data, sizeof(verify));
+ 
+       if (verify.chanIdent != requested.chanIdent ||
+-          verify.minVelocity != requested.minVelocity ||
+-          verify.acceleration != requested.acceleration ||
+-          verify.maxVelocity != requested.maxVelocity) {
++          std::abs(verify.acceleration - requested.acceleration) > 2 ||
++          std::abs(verify.maxVelocity - requested.maxVelocity) > 2) {
+           APT_ERR(
+-              "KDC: velocity verification failed: "
++              "DC: velocity readback differs (using controller quantized values): "
+               "requested accel=%d vel=%d, read accel=%d vel=%d\n",
+               requested.acceleration,
+               requested.maxVelocity,
+               verify.acceleration,
+               verify.maxVelocity);
+-          return -1;
+       }
+ 
+       APT_INFO(

@@ -1,0 +1,5 @@
+# Thorlabs APT USB controllers (FTDI 0403:faf0 / 0403:faf1 / 0403:faf2 — KBD101, KDC101, TDC001, KIM001/101, KST101, KPZ101, BSC/BBD)
+# Grants non-root plugdev/dialout read-write access and creates stable /dev/thorlabs_apt_<SERIAL> symlinks.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="faf0", GROUP="plugdev", MODE="0666", SYMLINK+="thorlabs_apt_%s{serial}"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="faf1", GROUP="plugdev", MODE="0666", SYMLINK+="thorlabs_apt_%s{serial}"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", ATTRS{idProduct}=="faf2", GROUP="plugdev", MODE="0666", SYMLINK+="thorlabs_apt_%s{serial}"

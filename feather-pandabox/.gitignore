@@ -1,0 +1,7 @@
+# Local EPICS Soft IOC virtual environment & runtime logs
+.ioc-venv/
+*.log
+
+# Keep documentation plots inside feather-pandabox/assets tracked in git
+!assets/
+!assets/*.png

@@ -1,8 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { FinchAppLayout, type RouteItem } from '@blueskyproject/finch';
 import { Browsers, DeviceMobile, Joystick } from '@phosphor-icons/react';
 import WorkbenchTab from './pages/WorkbenchTab';
 import MedmTab from './pages/MedmTab';
 import PhoneSimpleTab from './pages/PhoneSimpleTab';
+
+// Loaded on demand: it brings in three.js.
+const BeamlineTab = lazy(() => import('./pages/BeamlineTab'));
 
 export default function App() {
   const routes: RouteItem[] = [
@@ -29,6 +33,16 @@ export default function App() {
           path: 'mobile',
           label: 'Phone / Simple View',
           element: <PhoneSimpleTab />,
+          isBackgroundTransparent: true,
+        },
+        {
+          path: 'beamline',
+          label: 'Beamline (3D)',
+          element: (
+            <Suspense fallback={<p className="p-4 text-sm">Loading beamline…</p>}>
+              <BeamlineTab />
+            </Suspense>
+          ),
           isBackgroundTransparent: true,
         },
       ],

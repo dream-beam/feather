@@ -7,7 +7,8 @@ const M1 = 'M1 Toroidal mirror V-deflecting';
  * PVs of the ALS 5.3.1 shadow4 IOC (`als531_shadow4_ioc.py` in dream-beam/nabla).
  *
  * Rotations are taken in degrees, as the IOC documents them. `M1_BENDING_M` is
- * left out: bending changes focusing, which the chief ray does not show.
+ * left out: bending changes focusing, which the chief ray does not show. The mono
+ * is a channel cut, so its second face follows the first.
  */
 export const als531Bindings: BeamlinePVBinding[] = [
   {
@@ -18,13 +19,21 @@ export const als531Bindings: BeamlinePVBinding[] = [
     label: 'Pitch',
     units: 'deg',
   },
-  { element: 'DCM1', axis: 'offsetZ', pv: `${PREFIX}MONO_HEIGHT_M`, label: 'Height', units: 'm' },
   {
     element: 'DCM1',
+    attached: ['DCM2'],
+    axis: 'height',
+    pv: `${PREFIX}MONO_HEIGHT_M`,
+    label: 'Mono height',
+    units: 'm',
+  },
+  {
+    element: 'DCM1',
+    attached: ['DCM2'],
     axis: 'rotationX',
     pv: `${PREFIX}MONO_ANGLE_REL_ANGLE_DEG`,
     scale: DEGREES,
-    label: 'Angle',
+    label: 'Mono pitch',
     units: 'deg',
   },
   { element: 'hexapod', axis: 'offsetX', pv: `${PREFIX}HEXAPOD_REL_X_M`, label: 'X', units: 'm' },

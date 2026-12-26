@@ -9,7 +9,7 @@ import type {
   Vec3,
 } from '../types';
 import type { DisplayLayout, DisplayPose } from './displayLayout';
-import { movementFrame, type BeamFrame, type ChiefRay, type RayCrossing } from './geometry';
+import { movedPose, type BeamFrame, type ChiefRay, type RayCrossing } from './geometry';
 
 /** Thickness of a mirror or crystal substrate and side of a slit body, m (as in OASYS2). */
 const SUBSTRATE_THICKNESS = 0.01;
@@ -25,6 +25,27 @@ const toThree = ([x, y, z]: Vec3) => new THREE.Vector3(x, z, -y);
 const basis = ({ x, y, z }: BeamFrame) =>
   new THREE.Matrix4().makeBasis(toThree(x), toThree(y), toThree(z));
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
+
+/** Exaggerate movements for drawing, within limits that keep everything on screen. */
+function amplify(live: BeamlineLiveState, gain: number): BeamlineLiveState {
+  return Object.fromEntries(
+    Object.entries(live).map(([index, state]) => [
+      index,
+      {
+        ...state,
+        movement: Object.fromEntries(
+          Object.entries(state.movement ?? {}).map(([axis, value]) => [
+            axis,
+            clamp(
+              value * gain,
+              axis.startsWith('rotation') ? MAX_DRAWN_ROTATION : MAX_DRAWN_OFFSET,
+            ),
+          ]),
+        ),
+      },
+    ]),
+  );
+}
 
 export type SceneStaticInput = {
   model: BeamlineModel;
@@ -132,27 +153,17 @@ export class BeamlineScene {
   /** Apply positions, beam and selection. Cheap: called on every PV update. */
   setLive({ live, ray, beamOn, motionGain, selected }: SceneLiveInput): void {
     if (!this.model || !this.layout) return;
-    this.views.forEach(({ moving, body }, i) => {
+    const drawn = amplify(live, motionGain);
+    this.views.forEach(({ outer, moving, body }, i) => {
       const state = live[i];
-      const m = state?.movement ?? {};
-      const offset = (value = 0) => clamp(value * motionGain, MAX_DRAWN_OFFSET);
-      const rotation = (value = 0) => clamp(value * motionGain, MAX_DRAWN_ROTATION);
-      const { origin, axes } = movementFrame({
-        offsetX: offset(m.offsetX),
-        offsetY: offset(m.offsetY),
-        offsetZ: offset(m.offsetZ),
-        rotationX: rotation(m.rotationX),
-        rotationY: rotation(m.rotationY),
-        rotationZ: rotation(m.rotationZ),
-      });
-      moving.position.set(...origin);
-      moving.quaternion.setFromRotationMatrix(
-        new THREE.Matrix4().makeBasis(
-          new THREE.Vector3(...axes.x),
-          new THREE.Vector3(...axes.y),
-          new THREE.Vector3(...axes.z),
-        ),
-      );
+      const { center, axes } = movedPose(this.layout!.poses, drawn, i);
+      // `moving` is a child of `outer`, which holds the nominal pose.
+      outer.updateMatrix();
+      outer.matrix
+        .clone()
+        .invert()
+        .multiply(basis(axes).setPosition(toThree(center)))
+        .decompose(moving.position, moving.quaternion, moving.scale);
       const kind = this.model!.elements[i].kind;
       body.color.set(state?.status === 'disconnected' ? PALETTE.disconnected : KIND_COLORS[kind]);
       body.emissive.set(i === selected ? PALETTE.selected : '#000000');

@@ -74,6 +74,8 @@ export type ElementMovement = {
   rotationX: number;
   rotationY: number;
   rotationZ: number;
+  /** Along the incoming beam frame's z: up, unless the frame has rolled. */
+  height: number;
 };
 
 export type MovementAxis = keyof ElementMovement;
@@ -89,6 +91,11 @@ export type ElementReadout = {
 /** Live state of one element. Everything is optional; omitted means nominal. */
 export type ElementLiveState = {
   movement?: Partial<ElementMovement>;
+  /**
+   * Element this one is rigidly mounted to, e.g. the first face of a channel-cut
+   * crystal. It follows that element's movement, pivoting about its centre.
+   */
+  attachedTo?: number;
   /** True when the element is known to stop the beam (closed shutter, inserted stop). */
   blocked?: boolean;
   status?: 'ok' | 'disconnected';

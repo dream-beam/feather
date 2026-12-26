@@ -96,6 +96,7 @@ const NO_MOVEMENT: ElementMovement = {
   rotationX: 0,
   rotationY: 0,
   rotationZ: 0,
+  height: 0,
 };
 
 /**
@@ -119,6 +120,58 @@ export function movementFrame(movement: Partial<ElementMovement> = {}): {
       y: [cz * sx * sy - sz * cx, sz * sx * sy + cz * cx, cy * sx],
       z: [cz * sy * cx + sz * sx, sz * sy * cx - sx * cz, cy * cx],
     },
+  };
+}
+
+/** What is needed to move an element, in true or drawn coordinates. */
+export type MovablePose = {
+  center: Vec3;
+  axes: BeamFrame;
+  /** z axis of the incoming beam frame, along which `height` acts. */
+  beamZ: Vec3;
+};
+
+/** Pose of an element after its own movement, ignoring what it is attached to. */
+function applyMovement(pose: MovablePose, movement: Partial<ElementMovement> = {}): MovablePose {
+  const toLab = (v: Vec3) => combine(v, pose.axes.x, pose.axes.y, pose.axes.z);
+  const { origin, axes } = movementFrame(movement);
+  return {
+    center: add(add(pose.center, toLab(origin)), scale(pose.beamZ, movement.height ?? 0)),
+    axes: { x: toLab(axes.x), y: toLab(axes.y), z: toLab(axes.z) },
+    beamZ: pose.beamZ,
+  };
+}
+
+/**
+ * Pose of an element once its own movement, and that of the element it is
+ * attached to, are applied. Attachment is one level deep.
+ *
+ * @param poses - Nominal poses of all elements.
+ * @param live - Live states, with movements in the same units as `poses`.
+ * @param index - Element to place.
+ */
+export function movedPose(
+  poses: MovablePose[],
+  live: BeamlineLiveState,
+  index: number,
+): MovablePose {
+  const own = applyMovement(poses[index], live[index]?.movement);
+  const base = live[index]?.attachedTo;
+  if (base === undefined || base === index || !poses[base]) return own;
+
+  const from = poses[base];
+  const to = applyMovement(from, live[base]?.movement);
+  const carry = (v: Vec3) =>
+    combine(
+      [dot(v, from.axes.x), dot(v, from.axes.y), dot(v, from.axes.z)],
+      to.axes.x,
+      to.axes.y,
+      to.axes.z,
+    );
+  return {
+    center: add(to.center, carry(sub(own.center, from.center))),
+    axes: { x: carry(own.axes.x), y: carry(own.axes.y), z: carry(own.axes.z) },
+    beamZ: own.beamZ,
   };
 }
 
@@ -170,6 +223,11 @@ export function traceChiefRay(
   let point: Vec3 = [0, 0, 0];
   let direction: Vec3 = [0, 1, 0];
   const crossings: RayCrossing[] = [];
+  const nominal = geometry.poses.map(({ center, axes, beamIn }) => ({
+    center,
+    axes,
+    beamZ: beamIn.z,
+  }));
 
   for (const element of model.elements) {
     const pose = geometry.poses[element.index];
@@ -183,10 +241,10 @@ export function traceChiefRay(
     crossings.push(crossPlane(point, direction, pose.center, pose.beamIn));
     if (state?.blocked) return stop('blocked');
 
-    const { origin, axes } = movementFrame(state?.movement);
-    const toLab = (v: Vec3) => combine(v, pose.axes.x, pose.axes.y, pose.axes.z);
-    const center = add(pose.center, toLab(origin));
-    const [x, y, z] = [toLab(axes.x), toLab(axes.y), toLab(axes.z)];
+    const {
+      center,
+      axes: { x, y, z },
+    } = movedPose(nominal, live, element.index);
 
     const approach = dot(direction, z);
     const t = dot(sub(center, point), z) / approach;

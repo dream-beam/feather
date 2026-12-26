@@ -36,9 +36,17 @@ const shutters = [{ pv: 'BL:SHUTTER', openValue: 0 }];
 />
 ```
 
-`scale` converts the PV to metres or radians. Axes are those of shadow4's
+`scale` converts the PV to metres or radians. `height` moves an element
+perpendicular to its incoming beam. The other axes are those of shadow4's
 `S4BeamlineElementMovements`: x across the element, y along it, z along its normal. A positive
 `rotationX` lowers the downstream end. The component only reads PVs.
+
+Use `attached` for elements on the same mount: they follow the bound element as a rigid body,
+pivoting about its centre. For a channel-cut crystal, bind the first face and attach the second:
+
+```tsx
+{ element: 'DCM1', attached: ['DCM2'], axis: 'rotationX', pv: 'BL:MONO:PITCH.RBV', scale: 1e-3 }
+```
 
 `examples/als531Bindings.ts` binds the ALS 5.3.1 shadow4 IOC (`als531_shadow4_ioc.py` in
 dream-beam/nabla).

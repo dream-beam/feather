@@ -6,6 +6,8 @@ export type BeamlinePVBinding = {
   /** Element index, or its exact name in the file. */
   element: number | string;
   axis: MovementAxis;
+  /** Elements rigidly mounted to it: they follow, pivoting about its centre. */
+  attached?: (number | string)[];
   pv: string;
   /** Multiplies the PV to give metres or radians. Default 1. */
   scale?: number;
@@ -46,13 +48,17 @@ export function bindingsToLiveState(
   devices: Devices,
 ): { live: BeamlineLiveState; beamOn: boolean | null } {
   const live: BeamlineLiveState = {};
+  const indexOf = (element: number | string): number =>
+    typeof element === 'number' ? element : names.indexOf(element);
   const stateOf = (element: number | string): ElementLiveState | null => {
-    const index = typeof element === 'number' ? element : names.indexOf(element);
+    const index = indexOf(element);
     if (index < 0 || index >= names.length) return null;
     return (live[index] ??= { status: 'ok' });
   };
 
-  for (const { element, axis, pv, scale = 1, zero = 0, label, units } of bindings) {
+  const followers = new Map<ElementLiveState, ElementLiveState>();
+  for (const binding of bindings) {
+    const { element, axis, pv, attached = [], scale = 1, zero = 0, label, units } = binding;
     const state = stateOf(element);
     if (!state) continue;
     const raw = devices[pv]?.value;
@@ -70,6 +76,17 @@ export function bindingsToLiveState(
       units: units ?? devices[pv]?.units,
       connected: usable,
     });
+    for (const other of attached) {
+      const follower = stateOf(other);
+      if (!follower || follower === state) continue;
+      follower.attachedTo = indexOf(element);
+      followers.set(follower, state);
+    }
+  }
+  // A follower is only as well known as what carries it, and shows the same readings.
+  for (const [follower, base] of followers) {
+    if (base.status === 'disconnected') follower.status = 'disconnected';
+    follower.readouts = [...(follower.readouts ?? []), ...(base.readouts ?? [])];
   }
 
   let beamOn: boolean | null = true;

@@ -62,7 +62,7 @@ cut, are held to smaller motions, so that the beam still meets both faces. Read 
 details card.
 
 The file is read, not executed: positions, one ray and nothing else are computed in the browser, on
-each PV update. shadow4 does not run. The cost grows linearly, about 1 ms for 100 elements.
+each PV update. shadow4 does not run. The cost grows linearly, under 2 ms for 100 elements.
 
 ## Add-ons
 

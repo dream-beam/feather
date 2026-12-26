@@ -1,22 +1,37 @@
 type LogSliderProps = {
   label: string;
   value: number;
-  /** Smallest non-zero value; the left end of the slider is zero. */
+  /** Smallest non-zero value. */
   min: number;
   max: number;
+  /** The left end of the slider is zero instead of `min`. */
+  hasZero?: boolean;
+  /** Significant digits kept. */
+  digits?: number;
   format: (value: number) => string;
   onChange: (value: number) => void;
 };
 
-const STEPS = 100;
+const STEPS = 200;
 
-/** Logarithmic slider whose left end is exactly zero. */
-export default function LogSlider({ label, value, min, max, format, onChange }: LogSliderProps) {
-  const position = value <= 0 ? 0 : 1 + ((STEPS - 1) * Math.log(value / min)) / Math.log(max / min);
+/** Logarithmic slider, with zero at its left end if wanted. */
+export default function LogSlider({
+  label,
+  value,
+  min,
+  max,
+  hasZero = true,
+  digits = 2,
+  format,
+  onChange,
+}: LogSliderProps) {
+  const first = hasZero ? 1 : 0;
+  const position =
+    value <= 0 ? 0 : first + ((STEPS - first) * Math.log(value / min)) / Math.log(max / min);
   const valueAt = (step: number) => {
-    if (step <= 0) return 0;
+    if (step <= 0) return hasZero ? 0 : min;
     if (step >= STEPS) return max;
-    return Number((min * (max / min) ** ((step - 1) / (STEPS - 1))).toPrecision(2));
+    return Number((min * (max / min) ** ((step - first) / (STEPS - first))).toPrecision(digits));
   };
   return (
     <label className="min-w-0 text-xs text-slate-700">

@@ -29,6 +29,11 @@ export type BeamlineRendererProps = {
   elementScale?: number;
   /** `scale` layout only: divides distances along the source axis. */
   lengthCompression?: number;
+  /**
+   * Photon wavelength relative to the one the file is aligned for. Changes where
+   * gratings send the beam.
+   */
+  wavelengthRatio?: number;
   /** Exaggerates movements and beam offsets in the drawing. Readouts stay true. */
   motionGain?: number;
   /** Overrides the convention implied by the file. */
@@ -128,6 +133,7 @@ function BeamlineView({
   elementScale = 1.5,
   lengthCompression = 1,
   motionGain = 1,
+  wavelengthRatio = 1,
   azimuthConvention,
   showLabels = true,
   selectedElement,
@@ -160,10 +166,13 @@ function BeamlineView({
     () => computeDisplayLayout(geometry, { mode, lengthCompression }),
     [geometry, mode, lengthCompression],
   );
-  const ray = useMemo(() => traceChiefRay(model, geometry, live), [model, geometry, live]);
+  const ray = useMemo(
+    () => traceChiefRay(model, geometry, live, wavelengthRatio),
+    [model, geometry, live, wavelengthRatio],
+  );
   const appearance = useMemo(
-    () => addOn?.({ model, geometry, live, ray }),
-    [addOn, model, geometry, live, ray],
+    () => addOn?.({ model, geometry, live, ray, wavelengthRatio }),
+    [addOn, model, geometry, live, ray, wavelengthRatio],
   );
 
   useEffect(() => {

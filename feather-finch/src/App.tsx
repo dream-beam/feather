@@ -5,8 +5,9 @@ import WorkbenchTab from './pages/WorkbenchTab';
 import MedmTab from './pages/MedmTab';
 import PhoneSimpleTab from './pages/PhoneSimpleTab';
 
-// Loaded on demand: it brings in three.js.
+// Loaded on demand: they bring in three.js.
 const BeamlineTab = lazy(() => import('./pages/BeamlineTab'));
+const CosmicTab = lazy(() => import('./pages/CosmicTab'));
 
 export default function App() {
   const routes: RouteItem[] = [
@@ -41,6 +42,16 @@ export default function App() {
           element: (
             <Suspense fallback={<p className="p-4 text-sm">Loading beamline…</p>}>
               <BeamlineTab />
+            </Suspense>
+          ),
+          isBackgroundTransparent: true,
+        },
+        {
+          path: 'cosmic',
+          label: 'COSMIC (3D)',
+          element: (
+            <Suspense fallback={<p className="p-4 text-sm">Loading beamline…</p>}>
+              <CosmicTab />
             </Suspense>
           ),
           isBackgroundTransparent: true,

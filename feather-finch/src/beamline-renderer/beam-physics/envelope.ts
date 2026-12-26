@@ -1,5 +1,5 @@
 import type { BeamlineElement, BeamlineLiveState, BeamlineModel } from '../types';
-import type { BeamlineGeometry } from '../utils/geometry';
+import type { BeamlineGeometry, ChiefRay } from '../utils/geometry';
 import { dot } from '../utils/vec';
 import { parseEmission, parseFocusing, parseLineSpacing, type SourceBeam } from './parse';
 
@@ -77,12 +77,16 @@ function initialMoments({ sizeX, sizeZ, divergenceX, divergenceZ }: SourceBeam):
  * ideal lenses and variable-line-spacing gratings, and apertures. Aberrations, diffraction and the angular
  * acceptance of crystals are left out.
  *
+ * @param ray - Chief ray, for the angles at the current positions. Nominal ones otherwise.
+ * @param wavelengthRatio - As for `traceChiefRay`.
  * @returns Null when the file does not give the source size and divergence.
  */
 export function computeEnvelope(
   model: BeamlineModel,
   geometry: BeamlineGeometry,
   live: BeamlineLiveState = {},
+  ray?: ChiefRay,
+  wavelengthRatio = 1,
 ): Envelope | null {
   const { beam } = parseEmission(model.source);
   if (!beam) return null;
@@ -120,11 +124,13 @@ export function computeEnvelope(
     const isStraight = Math.abs(element.angleIn + element.angleOut - Math.PI) < 1e-9;
     const flip = isStraight ? 1 : -1; // a reflection turns the beam over
     // Unequal angles stretch the beam; one for mirrors and symmetric crystals.
-    const [grazingIn, grazingOut] = [Math.cos(element.angleIn), Math.cos(element.angleOut)];
+    const { index } = element;
+    const grazingIn = Math.sin(ray?.glancing[index] ?? Math.PI / 2 - element.angleIn);
+    const grazingOut = Math.sin(ray?.exitGlancing[index] ?? Math.PI / 2 - element.angleOut);
     const stretch = isStraight ? 1 : Math.abs(grazingOut / grazingIn);
     // A varying line spacing deflects more or less along the surface, like a lens.
-    // The groove vector follows from the angles, so the energy is not needed.
-    const groove = Math.sin(element.angleOut) - Math.sin(element.angleIn);
+    // The groove vector follows from the nominal angles, so the energy is not needed.
+    const groove = (Math.sin(element.angleOut) - Math.sin(element.angleIn)) * wavelengthRatio;
     const spacing = isStraight
       ? 0
       : (groove * parseLineSpacing(element)) / (grazingIn * grazingOut);

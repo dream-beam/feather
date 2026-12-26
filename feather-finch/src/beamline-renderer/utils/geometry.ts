@@ -192,6 +192,8 @@ export type ChiefRay = {
   exits: RayCrossing[];
   /** Angle between the ray and the surface of each element it hits, rad. */
   glancing: number[];
+  /** Same for the ray that leaves it, rad. */
+  exitGlancing: number[];
   /** Offset at the final image plane; null when the ray never gets there. */
   end: RayCrossing | null;
   /** Element that stopped the ray, or null. */
@@ -219,19 +221,22 @@ function crossPlane(point: Vec3, direction: Vec3, center: Vec3, frame: BeamFrame
  * Follow one ray from the source centre through the elements as they are now.
  *
  * Surfaces are treated as flat at the pole, so this gives steering, not focusing.
- * Gratings keep their nominal in-plane momentum transfer, i.e. the photon energy
- * is held fixed while they move.
+ *
+ * @param wavelengthRatio - Wavelength of the ray relative to the one the file is
+ *   aligned for. Changes the angle at which gratings send it.
  */
 export function traceChiefRay(
   model: BeamlineModel,
   geometry: BeamlineGeometry,
   live: BeamlineLiveState = {},
+  wavelengthRatio = 1,
 ): ChiefRay {
   let point: Vec3 = [0, 0, 0];
   let direction: Vec3 = [0, 1, 0];
   const crossings: RayCrossing[] = [];
   const exits: RayCrossing[] = [];
   const glancing: number[] = [];
+  const exitGlancing: number[] = [];
   const nominal = geometry.poses.map(({ center, axes, beamIn }) => ({
     center,
     axes,
@@ -245,6 +250,7 @@ export function traceChiefRay(
       crossings,
       exits,
       glancing,
+      exitGlancing,
       end: null,
       stoppedAt: element.index,
       stopReason,
@@ -273,13 +279,18 @@ export function traceChiefRay(
 
     // Tangential momentum changes by a fixed amount: zero for a mirror or a
     // symmetric crystal, the grating vector for a grating.
-    const nominalChange = sub(pose.beamOut.y, pose.beamIn.y);
+    const isGrating = element.kind === 'grating';
+    const nominalChange = scale(
+      sub(pose.beamOut.y, pose.beamIn.y),
+      isGrating ? wavelengthRatio : 1,
+    );
     const tx = dot(direction, x) + dot(nominalChange, pose.axes.x);
     const ty = dot(direction, y) + dot(nominalChange, pose.axes.y);
     const remaining = 1 - tx * tx - ty * ty;
     if (remaining < 0) return stop('missed');
     const side = Math.sign(dot(pose.beamOut.y, pose.axes.z)) || 1;
     direction = combine([tx, ty, side * Math.sqrt(remaining)], x, y, z);
+    exitGlancing.push(Math.asin(Math.sqrt(remaining)));
     exits.push(crossPlane(point, direction, pose.center, pose.beamOut));
   }
 
@@ -288,6 +299,7 @@ export function traceChiefRay(
     crossings,
     exits,
     glancing,
+    exitGlancing,
     end: crossPlane(point, direction, center, frame),
     stoppedAt: null,
     stopReason: null,

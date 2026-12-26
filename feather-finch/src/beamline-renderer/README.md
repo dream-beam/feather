@@ -89,6 +89,34 @@ const beamPhysics = useBeamPhysics({ defaultBandwidth: 10 });
 Checked against ombre (ALS 5.3.1: sizes within 4%, energies within 0.05 eV for the same lattice
 parameter) and shadow4 (ALS-U 7.0.1: sizes within 3%).
 
+### Plane-grating monochromator
+
+`pgm/` is an add-on for a flat pre-mirror and a VLS plane grating with a variable included angle
+(VIA-VLS). It drives the elements, so it is spread on the renderer:
+
+```tsx
+const pgm = usePgm(beamline, { energyRange: { min: 250, max: 2500 } });
+<BeamlineRenderer beamline={beamline} {...pgm} />;
+```
+
+Pre-mirror and grating are degrees of freedom. Linked, they follow the small-angle relations, with
+grazing angles `a` in and `b` out, groove density `n0` and its linear variation `n1`:
+
+|                         |                            |
+| ----------------------- | -------------------------- |
+| Diffraction             | `b² - a² = 2 λ n0`         |
+| Focus on the exit slits | `a² / r1 + b² / r2 = λ n1` |
+| Fixed exit direction    | `2 θ = a + b`              |
+
+Everything comes from the file: `n0`, `n1`, the distances and the energy. The two angles scale as
+the square root of the wavelength, so moving the energy or either angle sets the others. Unlinked,
+each moves alone and the beam leaves the slits.
+
+The beam is colored by the energies present at each point: yellow where they overlap, a rainbow
+where the grating separates them. shadow4 gives the same dispersion at the exit slits, and a focus
+of 1 µm rms or less, from 250 to 2000 eV. The lengths of the optics are not checked against the
+footprint of the beam unless the file gives them.
+
 ## Differences from the OASYS2 renderer
 
 - **Azimuths.** shadow4 measures each azimuth from the previous element's frame; OASYS2 draws them

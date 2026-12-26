@@ -18,6 +18,8 @@ Web-based beamline/optics control GUI built on [`@blueskyproject/finch`](https:/
 4. **Beamline Tab (`/-/beamline`)**
    - 3D view of a syned / shadow4 beamline ([`src/beamline-renderer`](src/beamline-renderer/README.md)), shown here with ALS 5.3.1
    - Follows the `ALS531S4:DOF:*` PVs of `als531_shadow4_ioc.py` (dream-beam/nabla) when that IOC is reachable; elements are marked `Disconnected` otherwise
+5. **COSMIC Tab (`/-/cosmic`)**
+   - ALS-U 7.0.1 from its shadow4 model, with pre-mirror and grating angles linked by the VIA-VLS relations, photon energy and bandwidth sliders, and the dispersed beam. No PVs
 
 ## Quick Start
 

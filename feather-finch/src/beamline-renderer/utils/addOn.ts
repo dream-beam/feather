@@ -8,6 +8,8 @@ export type BeamContext = {
   geometry: BeamlineGeometry;
   live: BeamlineLiveState;
   ray: ChiefRay;
+  /** Wavelength relative to the one the file is aligned for. */
+  wavelengthRatio: number;
 };
 
 export type BeamStage = {
@@ -28,6 +30,16 @@ export type BeamAppearance = {
    * @param fraction - Position in that drift, 0 to 1.
    */
   sizeAt?: (drift: number, fraction: number) => { x: number; z: number };
+  /**
+   * Color of the drawn beam at a point of its section, sRGB and opacity from 0
+   * to 1. Needs `sizeAt`. `x` and `z` run from -1 to 1 across the section.
+   */
+  colorAt?: (
+    drift: number,
+    fraction: number,
+    x: number,
+    z: number,
+  ) => [red: number, green: number, blue: number, opacity: number] | null;
   /** Shown when the beam is on and nothing stops it. */
   status?: string;
   /** Extra rows for the details card of an element. */

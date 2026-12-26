@@ -58,8 +58,8 @@ export function useBeamPhysics({
   const [beamScale, setBeamScale] = useState(defaultBeamScale);
 
   return useCallback(
-    ({ model, geometry, live, ray }: BeamContext): BeamAppearance => {
-      const envelope = computeEnvelope(model, geometry, live);
+    ({ model, geometry, live, ray, wavelengthRatio }: BeamContext): BeamAppearance => {
+      const envelope = computeEnvelope(model, geometry, live, ray, wavelengthRatio);
       const mono = findMono(model);
 
       const stages: BeamStage[] = [];

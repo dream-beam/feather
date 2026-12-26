@@ -306,7 +306,7 @@ export class BeamlineScene {
     beamOn: boolean,
     drawn: BeamlineLiveState,
     gain: number,
-    { stages = [], sizeAt }: BeamAppearance = {},
+    { stages = [], sizeAt, colorAt }: BeamAppearance = {},
   ): void {
     disposeChildren(this.beam);
     const { poses, source, end } = this.layout!;
@@ -345,12 +345,20 @@ export class BeamlineScene {
       rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), drift.normalize());
       this.beam.add(rod);
       if (!sizeAt) continue;
+      const tube = this.buildEnvelope(from, to, corners[i - 1], corners[i], sizeAt, colorAt);
+      const isColored = tube.hasAttribute('color');
       const halo = material.clone();
       halo.transparent = true;
-      halo.opacity = opacity * HALO_OPACITY;
-      this.beam.add(
-        new THREE.Mesh(this.buildEnvelope(from, to, corners[i - 1], corners[i], sizeAt), halo),
-      );
+      halo.depthWrite = true; // only the near side of the tube shows
+      halo.opacity = opacity * (isColored ? 1 : HALO_OPACITY);
+      if (isColored) {
+        halo.vertexColors = true;
+        halo.color.set('#ffffff');
+      }
+      const envelope = new THREE.Mesh(tube, halo);
+      // Last, or it would hide elements that are see-through themselves.
+      envelope.renderOrder = 1;
+      this.beam.add(envelope);
     }
   }
 
@@ -361,6 +369,7 @@ export class BeamlineScene {
     first: number,
     last: number,
     sizeAt: NonNullable<BeamAppearance['sizeAt']>,
+    colorAt?: BeamAppearance['colorAt'],
   ): THREE.BufferGeometry {
     const { poses, source, end } = this.layout!;
     const centers = [source, ...poses.map((p) => p.center), end.center].map(toThree);
@@ -370,6 +379,8 @@ export class BeamlineScene {
     const total = lengths.reduce((sum, length) => sum + length, 0);
     const positions: number[] = [];
     const indices: number[] = [];
+    const colors: number[] = [];
+    const swatch = new THREE.Color();
     let travelled = 0;
     let rings = 0;
     drifts.forEach((k, n) => {
@@ -388,10 +399,15 @@ export class BeamlineScene {
             .addScaledVector(x, size.x * Math.cos(angle))
             .addScaledVector(z, size.z * Math.sin(angle));
           positions.push(point.x, point.y, point.z);
+          const rgba = colorAt?.(k, fraction, Math.cos(angle), Math.sin(angle));
+          if (rgba) {
+            swatch.setRGB(rgba[0], rgba[1], rgba[2], THREE.SRGBColorSpace);
+            colors.push(swatch.r, swatch.g, swatch.b, rgba[3]);
+          }
           if (rings === 0) continue;
           const [a, b] = [side, (side + 1) % TUBE_SIDES];
           const [low, high] = [(rings - 1) * TUBE_SIDES, rings * TUBE_SIDES];
-          indices.push(low + a, low + b, high + a, high + a, low + b, high + b);
+          indices.push(low + a, high + a, low + b, high + a, high + b, low + b);
         }
         rings++;
       }
@@ -400,6 +416,10 @@ export class BeamlineScene {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(indices);
+    // A leg is colored as a whole or not at all.
+    if (colors.length / 4 === positions.length / 3) {
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+    }
     return geometry;
   }
 

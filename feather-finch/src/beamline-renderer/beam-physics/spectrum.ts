@@ -51,9 +51,14 @@ function display(weights: Rgb): Rgb {
   return weights.map((v) => 20 + 205 * (v / top)) as Rgb;
 }
 
+/** Same as numbers from 0 to 1, for drawing. */
+export const bandRgb = (position: number): Rgb =>
+  display(sensitivities(position)).map((v) => v / 255) as Rgb;
+
 /** Color of one energy, given as a position (0 to 1) in the band. */
 export const bandColor = (position: number): string => toCss(display(sensitivities(position)));
 
+export const UNFILTERED_RGB = UNFILTERED.map((v) => v / 255) as Rgb;
 export const UNFILTERED_COLOR = toCss(UNFILTERED);
 
 export type ExitBeam = {

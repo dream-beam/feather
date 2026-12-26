@@ -1,0 +1,89 @@
+# BeamlineRenderer
+
+A 3D view of a beamline described by a syned or shadow4 file, optionally driven by live PVs.
+Built on three.js, with PVs read through Finch's `useOphydPVSocket`.
+
+## Use
+
+Export the beamline from Python. OASYS2 "Syned Data" and shadow4 beamlines both have `to_json`:
+
+```python
+beamline.to_json("beamline.json")
+```
+
+```tsx
+import {
+    BeamlineRenderer,
+    BeamlineRendererOphyd,
+    type BeamlinePVBinding,
+} from './beamline-renderer';
+import beamline from './beamline.json';
+
+// Static
+<BeamlineRenderer beamline={beamline} />
+
+// Live. Define bindings outside the component so the subscription stays stable.
+const bindings: BeamlinePVBinding[] = [
+    { element: 'M1', axis: 'rotationX', pv: 'BL:M1:PITCH.RBV', scale: 1e-3, units: 'mrad' },
+];
+const shutters = [{ pv: 'BL:SHUTTER', openValue: 0 }];
+
+<BeamlineRendererOphyd
+    beamline={beamline}
+    bindings={bindings}
+    shutters={shutters}
+    motionGain={100}
+/>
+```
+
+`scale` converts the PV to metres or radians. Axes are those of shadow4's
+`S4BeamlineElementMovements`: x across the element, y along it, z along its normal. A positive
+`rotationX` lowers the downstream end. The component only reads PVs.
+
+`examples/als531Bindings.ts` binds the ALS 5.3.1 shadow4 IOC (`als531_shadow4_ioc.py` in
+dream-beam/nabla).
+
+## What the beam shows
+
+The solid line is a chief ray traced through the elements at their current positions. It stops at
+an aperture it misses. Surfaces are treated as flat at the pole: it shows steering, not focusing
+or flux. The dashed line is the nominal optical axis.
+
+## Differences from the OASYS2 renderer
+
+- **Azimuths.** shadow4 measures each azimuth from the previous element's frame; OASYS2 draws them
+  from the lab vertical. Files with shadow4 classes use the first, others the second. Override with
+  `azimuthConvention`.
+- Any azimuth is accepted, not only 0/90/180/270 degrees.
+- Gratings and asymmetric crystals use their separate exit angle.
+- Elements without a boundary are drawn translucent at a default size.
+- The schematic layout compresses long drifts and keeps angles true.
+
+Positions were checked against `S4Beamline.syspositions()` and the chief ray against a ray traced
+by shadow4. Those tests are in the version of this component prepared for bluesky/finch.
+
+## Attribution
+
+Element types, colors, default sizes and the expansion and compression controls derive from the
+OASYS2 Beamline Renderer (`ow_beamline_renderer.py`, `ow_abstract_beamline_renderer.py`) by Luca
+Rebuffi. This is a modified, independent version, not the one distributed by ANL.
+
+> Copyright (c) 2021, UChicago Argonne, LLC. All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without modification, are permitted
+> provided that the following conditions are met: (1) Redistributions of source code must retain
+> the above copyright notice, this list of conditions and the following disclaimer. (2)
+> Redistributions in binary form must reproduce the above copyright notice, this list of conditions
+> and the following disclaimer in the documentation and/or other materials provided with the
+> distribution. (3) Neither the name of UChicago Argonne, LLC, Argonne National Laboratory, ANL,
+> the U.S. Government, nor the names of its contributors may be used to endorse or promote products
+> derived from this software without specific prior written permission.
+>
+> THIS SOFTWARE IS PROVIDED BY UChicago Argonne, LLC AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+> IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+> FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL UChicago Argonne, LLC OR
+> CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+> DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+> DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+> IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+> OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

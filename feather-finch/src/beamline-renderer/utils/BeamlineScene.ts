@@ -9,6 +9,7 @@ import type {
   Vec3,
 } from '../types';
 import type { DisplayLayout, DisplayPose } from './displayLayout';
+import type { BeamAppearance } from './addOn';
 import { amplify, drawnBeam } from './drawnBeam';
 import { movedPose, type BeamFrame, type ChiefRay } from './geometry';
 
@@ -18,8 +19,9 @@ const PLATE_SIZE = 0.1;
 /** Drawn when the file gives no outline. */
 const DEFAULT_BOUNDS = { width: 0.05, length: 0.1 };
 
-/** Opacity of the beam past a crystal that is off its Bragg angle. */
-const DIMMED_OPACITY = 0.5;
+const HALO_OPACITY = 0.4;
+const STEPS_PER_DRIFT = 10;
+const TUBE_SIDES = 20;
 
 /** Lab (z up, SHADOW) to three.js (y up). */
 const toThree = ([x, y, z]: Vec3) => new THREE.Vector3(x, z, -y);
@@ -39,6 +41,7 @@ export type SceneLiveInput = {
   beamOn: boolean;
   motionGain: number;
   selected: number | null;
+  appearance?: BeamAppearance;
 };
 
 /** Screen position of an element, in CSS pixels. */
@@ -131,7 +134,7 @@ export class BeamlineScene {
   }
 
   /** Apply positions, beam and selection. Cheap: called on every PV update. */
-  setLive({ live, ray, beamOn, motionGain, selected }: SceneLiveInput): void {
+  setLive({ live, ray, beamOn, motionGain, selected, appearance }: SceneLiveInput): void {
     if (!this.model || !this.layout) return;
     const drawn = amplify(this.model, this.layout, live, motionGain);
     this.views.forEach(({ outer, moving, body }, i) => {
@@ -149,7 +152,7 @@ export class BeamlineScene {
       body.emissive.set(i === selected ? PALETTE.selected : '#000000');
       body.emissiveIntensity = i === selected ? 0.55 : 0;
     });
-    this.drawBeam(ray, beamOn, drawn, motionGain);
+    this.drawBeam(ray, beamOn, drawn, motionGain, appearance);
     this.requestDraw();
   }
 
@@ -298,7 +301,13 @@ export class BeamlineScene {
     );
   }
 
-  private drawBeam(ray: ChiefRay, beamOn: boolean, drawn: BeamlineLiveState, gain: number): void {
+  private drawBeam(
+    ray: ChiefRay,
+    beamOn: boolean,
+    drawn: BeamlineLiveState,
+    gain: number,
+    { stages = [], sizeAt }: BeamAppearance = {},
+  ): void {
     disposeChildren(this.beam);
     const { poses, source, end } = this.layout!;
     const axis = new THREE.Line(
@@ -315,29 +324,83 @@ export class BeamlineScene {
     this.beam.add(axis);
     if (!beamOn) return;
 
-    const path = drawnBeam(this.model!, this.layout!, ray, drawn, gain);
-    const lit = path.points.map(toThree);
-    const bright = new THREE.MeshBasicMaterial({ color: PALETTE.beam });
-    const dim = new THREE.MeshBasicMaterial({
-      color: PALETTE.beam,
-      transparent: true,
-      opacity: DIMMED_OPACITY,
-      depthWrite: false,
-    });
-    for (let i = 1; i < lit.length; i++) {
-      const drift = lit[i].clone().sub(lit[i - 1]);
+    const { points, corners } = drawnBeam(this.model!, this.layout!, ray, drawn, gain);
+    for (let i = 1; i < points.length; i++) {
+      const [from, to] = [toThree(points[i - 1]), toThree(points[i])];
+      const drift = to.clone().sub(from);
       if (drift.length() < 1e-9) continue;
+      const stage = stages.filter(({ after }) => after <= corners[i - 1]).pop();
+      const opacity = stage?.opacity ?? 1;
+      const material = new THREE.MeshBasicMaterial({
+        color: stage?.color ?? PALETTE.beam,
+        transparent: opacity < 1,
+        depthWrite: opacity === 1,
+        opacity,
+      });
       const rod = new THREE.Mesh(
         new THREE.CylinderGeometry(this.beamRadius, this.beamRadius, drift.length(), 8),
-        path.dimmedAfter !== null && i > path.dimmedAfter ? dim : bright,
+        material,
       );
-      rod.position
-        .copy(lit[i])
-        .add(lit[i - 1])
-        .multiplyScalar(0.5);
+      rod.position.copy(from).add(to).multiplyScalar(0.5);
       rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), drift.normalize());
       this.beam.add(rod);
+      if (!sizeAt) continue;
+      const halo = material.clone();
+      halo.transparent = true;
+      halo.opacity = opacity * HALO_OPACITY;
+      this.beam.add(
+        new THREE.Mesh(this.buildEnvelope(from, to, corners[i - 1], corners[i], sizeAt), halo),
+      );
     }
+  }
+
+  /** Tube of varying elliptical section along one straight leg of the beam. */
+  private buildEnvelope(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    first: number,
+    last: number,
+    sizeAt: NonNullable<BeamAppearance['sizeAt']>,
+  ): THREE.BufferGeometry {
+    const { poses, source, end } = this.layout!;
+    const centers = [source, ...poses.map((p) => p.center), end.center].map(toThree);
+    // Drift k goes from element k - 1 to element k.
+    const drifts = Array.from({ length: last - first }, (_, k) => first + 1 + k);
+    const lengths = drifts.map((k) => centers[k].distanceTo(centers[k + 1]));
+    const total = lengths.reduce((sum, length) => sum + length, 0);
+    const positions: number[] = [];
+    const indices: number[] = [];
+    let travelled = 0;
+    let rings = 0;
+    drifts.forEach((k, n) => {
+      const x = toThree(k === 0 ? [1, 0, 0] : poses[k - 1].exitX);
+      const z = toThree(k === 0 ? [0, 0, 1] : poses[k - 1].exitZ);
+      for (let step = 0; step <= STEPS_PER_DRIFT; step++) {
+        const fraction = step / STEPS_PER_DRIFT;
+        const size = sizeAt(k, fraction);
+        const center = from
+          .clone()
+          .lerp(to, total > 0 ? (travelled + fraction * lengths[n]) / total : 0);
+        for (let side = 0; side < TUBE_SIDES; side++) {
+          const angle = (2 * Math.PI * side) / TUBE_SIDES;
+          const point = center
+            .clone()
+            .addScaledVector(x, size.x * Math.cos(angle))
+            .addScaledVector(z, size.z * Math.sin(angle));
+          positions.push(point.x, point.y, point.z);
+          if (rings === 0) continue;
+          const [a, b] = [side, (side + 1) % TUBE_SIDES];
+          const [low, high] = [(rings - 1) * TUBE_SIDES, rings * TUBE_SIDES];
+          indices.push(low + a, low + b, high + a, high + a, low + b, high + b);
+        }
+        rings++;
+      }
+      travelled += lengths[n];
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    return geometry;
   }
 
   private fit(): void {

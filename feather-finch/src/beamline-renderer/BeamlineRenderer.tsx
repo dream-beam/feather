@@ -8,6 +8,7 @@ import type {
   BeamlineModel,
   BeamlineViewPreset,
 } from './types';
+import type { BeamAddOn } from './utils/addOn';
 import { BeamlineScene, type LabelAnchor } from './utils/BeamlineScene';
 import { computeDisplayLayout } from './utils/displayLayout';
 import { cn } from './utils/cn';
@@ -38,6 +39,8 @@ export type BeamlineRendererProps = {
   selectedElement?: number | null;
   /** Called when the user selects an element, or null when they deselect. */
   onSelectElement?: (index: number | null) => void;
+  /** Optional layer that changes how the beam is drawn, e.g. from `useBeamPhysics`. */
+  addOn?: BeamAddOn;
   className?: string;
 };
 
@@ -129,6 +132,7 @@ function BeamlineView({
   showLabels = true,
   selectedElement,
   onSelectElement,
+  addOn,
   className,
 }: BeamlineViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -157,6 +161,10 @@ function BeamlineView({
     [geometry, mode, lengthCompression],
   );
   const ray = useMemo(() => traceChiefRay(model, geometry, live), [model, geometry, live]);
+  const appearance = useMemo(
+    () => addOn?.({ model, geometry, live, ray }),
+    [addOn, model, geometry, live, ray],
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -188,9 +196,27 @@ function BeamlineView({
   }, [model, layout, elementScale]);
 
   useEffect(() => {
-    sceneRef.current?.setLive({ live, ray, beamOn: beamOn === true, motionGain, selected });
+    sceneRef.current?.setLive({
+      live,
+      ray,
+      beamOn: beamOn === true,
+      motionGain,
+      selected,
+      appearance,
+    });
     // Rebuilding the beamline resets poses, so its inputs belong here too.
-  }, [live, ray, beamOn, motionGain, selected, model, layout, elementScale, showLabels]);
+  }, [
+    live,
+    ray,
+    beamOn,
+    motionGain,
+    selected,
+    appearance,
+    model,
+    layout,
+    elementScale,
+    showLabels,
+  ]);
 
   const handlePointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
     const press = pressRef.current;
@@ -204,9 +230,7 @@ function BeamlineView({
   const isPartial = Object.values(live).some(({ status }) => status === 'disconnected');
   const beamPath = stopped
     ? `Beam ${ray.stopReason === 'missed' ? 'lost' : 'stopped'} at ${stopped.name}`
-    : ray.detunedAt !== null
-      ? `Beam off the Bragg angle at ${model.elements[ray.detunedAt].name}`
-      : 'Beam reaches the end';
+    : (appearance?.status ?? 'Beam reaches the end');
   const beamStatus =
     beamOn === null
       ? 'Beam state unknown'
@@ -266,6 +290,8 @@ function BeamlineView({
         </p>
       </div>
 
+      {appearance?.controls}
+
       <div ref={viewportRef} className="relative min-h-0 flex-1 overflow-hidden bg-slate-50">
         <canvas
           ref={canvasRef}
@@ -316,6 +342,7 @@ function BeamlineView({
             pose={geometry.poses[selected]}
             state={live[selected]}
             crossing={beamOn ? (ray.crossings[selected] ?? null) : null}
+            extraRows={appearance?.readings?.(selected)}
             onClose={() => select(null)}
           />
         )}

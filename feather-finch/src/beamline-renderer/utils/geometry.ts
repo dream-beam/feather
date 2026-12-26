@@ -190,8 +190,8 @@ export type ChiefRay = {
    * nominal centre. Differs from `crossings` when the element is displaced.
    */
   exits: RayCrossing[];
-  /** First crystal hit outside its Bragg range, or null. The ray is still followed. */
-  detunedAt: number | null;
+  /** Angle between the ray and the surface of each element it hits, rad. */
+  glancing: number[];
   /** Offset at the final image plane; null when the ray never gets there. */
   end: RayCrossing | null;
   /** Element that stopped the ray, or null. */
@@ -231,7 +231,7 @@ export function traceChiefRay(
   let direction: Vec3 = [0, 1, 0];
   const crossings: RayCrossing[] = [];
   const exits: RayCrossing[] = [];
-  let detunedAt: number | null = null;
+  const glancing: number[] = [];
   const nominal = geometry.poses.map(({ center, axes, beamIn }) => ({
     center,
     axes,
@@ -244,7 +244,7 @@ export function traceChiefRay(
     const stop = (stopReason: 'blocked' | 'missed'): ChiefRay => ({
       crossings,
       exits,
-      detunedAt,
+      glancing,
       end: null,
       stoppedAt: element.index,
       stopReason,
@@ -260,6 +260,7 @@ export function traceChiefRay(
     const approach = dot(direction, z);
     const t = dot(sub(center, point), z) / approach;
     if (!Number.isFinite(t)) return stop('missed');
+    glancing.push(Math.asin(Math.min(1, Math.abs(approach))));
     point = add(point, scale(direction, t));
 
     if (element.bounds) {
@@ -267,15 +268,6 @@ export function traceChiefRay(
       const inside = isInside(element.bounds, dot(hit, x), dot(hit, y));
       if (element.kind === 'stop' ? inside : !inside) {
         return stop(element.kind === 'stop' ? 'blocked' : 'missed');
-      }
-    }
-
-    if (detunedAt === null && model.source.isMonochromatic && element.bandwidth !== null) {
-      // Half the Darwin width: bandwidth x tan(Bragg angle) / 2.
-      const nominal = Math.PI / 2 - element.angleIn;
-      const detuning = Math.asin(Math.min(1, Math.abs(approach))) - nominal;
-      if (Math.abs(detuning) > (element.bandwidth * Math.tan(nominal)) / 2) {
-        detunedAt = element.index;
       }
     }
 
@@ -295,7 +287,7 @@ export function traceChiefRay(
   return {
     crossings,
     exits,
-    detunedAt,
+    glancing,
     end: crossPlane(point, direction, center, frame),
     stoppedAt: null,
     stopReason: null,

@@ -57,14 +57,37 @@ The solid line is a chief ray traced through the elements at their current posit
 an aperture it misses. Surfaces are treated as flat at the pole: it shows steering, not focusing
 or flux. The dashed line is the nominal optical axis.
 
-Past a crystal that is off its Bragg angle by more than half its Darwin width, the beam is drawn at
-50% opacity. This needs a source with a single photon energy ("Single line" in shadow4): with a
-broadband source, turning a monochromator selects another energy instead of losing the beam. Common
-reflections of Si, Ge and diamond are known; other crystals never dim the beam.
-
 `motionGain` exaggerates motion in the drawing only. Elements that carry others, like a channel
 cut, are held to smaller motions, so that the beam still meets both faces. Read exact offsets in the
 details card.
+
+The file is read, not executed: positions, one ray and nothing else are computed in the browser, on
+each PV update. shadow4 does not run. The cost grows linearly, about 1 ms for 100 elements.
+
+## Add-ons
+
+The renderer knows geometry and motion only. Anything else about the beam goes in an add-on, a
+function from the current state to colors, sizes, status and controls (`utils/addOn.ts`):
+
+```tsx
+const beamPhysics = useBeamPhysics({ defaultBandwidth: 10 });
+<BeamlineRenderer beamline={beamline} addOn={beamPhysics} />;
+```
+
+`beam-physics/` is one. Nothing in the renderer imports it, so it can be left out or deleted.
+
+- **Spectrum.** With a bandwidth, the beam is yellow up to the first crystal, then colored by the
+  part of the spectrum that the crystal selects, red to blue across the band. The incoming spectrum
+  is flat, around the energy of the file. At zero bandwidth, the beam keeps its color and is drawn
+  at 50% opacity when the crystal is off by more than half its Darwin width.
+- **Mono energy.** From the angle between the ray and the crystal planes, with refraction. Common
+  reflections of Si, Ge and diamond are tabulated; other crystals show no spectrum.
+- **Beam size.** Rms size from linear optics, magnified: curved mirrors, VLS gratings, ideal lenses
+  and apertures. No aberrations or diffraction. It needs a Gaussian source in the file. A binding with
+  `parameter: 'tangentialRadius'` makes it follow a bender.
+
+Checked against ombre (ALS 5.3.1: sizes within 4%, energies within 0.05 eV for the same lattice
+parameter) and shadow4 (ALS-U 7.0.1: sizes within 3%).
 
 ## Differences from the OASYS2 renderer
 

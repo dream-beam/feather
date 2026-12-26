@@ -6,9 +6,8 @@ const M1 = 'M1 Toroidal mirror V-deflecting';
 /**
  * PVs of the ALS 5.3.1 shadow4 IOC (`als531_shadow4_ioc.py` in dream-beam/nabla).
  *
- * Rotations are taken in degrees, as the IOC documents them. `M1_BENDING_M` is
- * left out: bending changes focusing, which the chief ray does not show. The mono
- * is a channel cut, so its second face follows the first.
+ * Rotations are taken in degrees, as the IOC documents them. The mono is a channel
+ * cut, so its second face follows the first.
  */
 export const als531Bindings: BeamlinePVBinding[] = [
   {
@@ -18,6 +17,13 @@ export const als531Bindings: BeamlinePVBinding[] = [
     scale: DEGREES,
     label: 'Pitch',
     units: 'deg',
+  },
+  {
+    element: M1,
+    parameter: 'tangentialRadius',
+    pv: `${PREFIX}M1_BENDING_M`,
+    label: 'Bending radius',
+    units: 'm',
   },
   {
     element: 'DCM1',

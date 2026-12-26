@@ -46,8 +46,8 @@ export function amplify(
 export type DrawnBeam = {
   /** Corners of the beam path. */
   points: Vec3[];
-  /** Index in `points` after which the beam is dimmed, or null. */
-  dimmedAfter: number | null;
+  /** Element at each corner: -1 for the source, the element count for the end. */
+  corners: number[];
 };
 
 /**
@@ -97,27 +97,24 @@ export function drawnBeam(
   };
 
   const points: Vec3[] = [layout.source];
-  let dimmedAfter: number | null = null;
+  const corners = [-1];
   for (let i = 0; i < reached; i++) {
-    if (isBend(i)) {
-      const isCarried = drawn[i]?.attachedTo !== undefined;
-      if (isCarried && ray.exits[i]) {
-        // The beam leaving a carried face is known better than the one arriving:
-        // the gap before it is drawn to another scale than its motion.
-        const { center, exitX, exitZ } = layout.poses[i];
-        const exit = place(center, exitX, exitZ, ray.exits[i]);
-        let next = i + 1;
-        while (next < reached && !isBend(next) && next !== ray.stoppedAt) next++;
-        const target = next < reached ? arrival(next) : last;
-        points.push(meetSurface(i, exit, target) ?? exit);
-      } else {
-        const target = arrival(i);
-        const from = points[points.length - 1];
-        points.push(meetSurface(i, from, target) ?? target);
-      }
+    if (!isBend(i)) continue;
+    corners.push(i);
+    if (drawn[i]?.attachedTo === undefined || !ray.exits[i]) {
+      const target = arrival(i);
+      points.push(meetSurface(i, points[points.length - 1], target) ?? target);
+      continue;
     }
-    if (i === ray.detunedAt) dimmedAfter = points.length - 1;
+    // The beam leaving a carried face is known better than the one arriving: the
+    // gap before it is drawn to another scale than its motion.
+    const { center, exitX, exitZ } = layout.poses[i];
+    const exit = place(center, exitX, exitZ, ray.exits[i]);
+    let next = i + 1;
+    while (next < reached && !isBend(next) && next !== ray.stoppedAt) next++;
+    points.push(meetSurface(i, exit, next < reached ? arrival(next) : last) ?? exit);
   }
   points.push(last);
-  return { points, dimmedAfter };
+  corners.push(ray.stoppedAt ?? model.elements.length);
+  return { points, corners };
 }

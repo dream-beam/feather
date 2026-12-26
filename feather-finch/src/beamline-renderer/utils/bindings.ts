@@ -5,7 +5,10 @@ import type { BeamlineLiveState, ElementLiveState, MovementAxis } from '../types
 export type BeamlinePVBinding = {
   /** Element index, or its exact name in the file. */
   element: number | string;
-  axis: MovementAxis;
+  /** Motion axis the PV drives. */
+  axis?: MovementAxis;
+  /** For a PV that moves nothing: name of the live parameter it sets, e.g. `tangentialRadius`. */
+  parameter?: string;
   /** Elements rigidly mounted to it: they follow, pivoting about its centre. */
   attached?: (number | string)[];
   pv: string;
@@ -58,15 +61,29 @@ export function bindingsToLiveState(
 
   const followers = new Map<ElementLiveState, ElementLiveState>();
   for (const binding of bindings) {
-    const { element, axis, pv, attached = [], scale = 1, zero = 0, label, units } = binding;
+    const {
+      element,
+      axis,
+      parameter,
+      pv,
+      attached = [],
+      scale = 1,
+      zero = 0,
+      label,
+      units,
+    } = binding;
     const state = stateOf(element);
     if (!state) continue;
     const raw = devices[pv]?.value;
     const value = typeof raw === 'number' || (typeof raw === 'string' && raw) ? Number(raw) : NaN;
     const usable = isConnected(devices, pv) && Number.isFinite(value);
     if (usable) {
-      const moved = (state.movement?.[axis] ?? 0) + (value - zero) * scale;
-      state.movement = { ...state.movement, [axis]: moved };
+      const scaled = (value - zero) * scale;
+      if (axis) {
+        const moved = (state.movement?.[axis] ?? 0) + scaled;
+        state.movement = { ...state.movement, [axis]: moved };
+      }
+      if (parameter) state.parameters = { ...state.parameters, [parameter]: scaled };
     } else {
       state.status = 'disconnected';
     }

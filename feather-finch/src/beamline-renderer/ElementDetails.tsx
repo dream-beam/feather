@@ -9,6 +9,8 @@ type ElementDetailsProps = {
   state?: ElementLiveState;
   /** Null when the beam does not reach the element. */
   crossing: RayCrossing | null;
+  /** Rows from an add-on. */
+  extraRows?: [string, string][];
   onClose: () => void;
 };
 
@@ -18,6 +20,7 @@ export default function ElementDetails({
   pose,
   state,
   crossing,
+  extraRows = [],
   onClose,
 }: ElementDetailsProps) {
   const { bounds, kind } = element;
@@ -41,6 +44,7 @@ export default function ElementDetails({
     'Beam offset x, z',
     crossing ? `${formatLength(crossing.x)}, ${formatLength(crossing.z)}` : 'No beam',
   ]);
+  rows.push(...extraRows);
 
   return (
     <section

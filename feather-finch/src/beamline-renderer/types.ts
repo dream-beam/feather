@@ -43,16 +43,16 @@ export type BeamlineElement = {
   bounds: ElementBounds | null;
   surface: string | null;
   material: string | null;
-  /** Intrinsic relative bandwidth of a crystal reflection; null when not known. */
-  bandwidth: number | null;
+  /** The optical element as written in the file, for add-ons. */
+  raw: Record<string, unknown>;
 };
 
 export type BeamlineSource = {
   name: string;
   /** Length of the magnetic structure, m. Zero when not applicable. */
   length: number;
-  /** True when the file defines a single photon energy, so crystals can be off Bragg. */
-  isMonochromatic: boolean;
+  /** The source as written in the file, for add-ons. */
+  raw: Record<string, unknown>;
 };
 
 /**
@@ -100,6 +100,8 @@ export type ElementLiveState = {
    * crystal. It follows that element's movement, pivoting about its centre.
    */
   attachedTo?: number;
+  /** Live values that do not move the element, e.g. a bending radius, for add-ons. */
+  parameters?: Record<string, number>;
   /** True when the element is known to stop the beam (closed shutter, inserted stop). */
   blocked?: boolean;
   status?: 'ok' | 'disconnected';

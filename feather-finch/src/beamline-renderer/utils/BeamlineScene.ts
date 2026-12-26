@@ -9,43 +9,23 @@ import type {
   Vec3,
 } from '../types';
 import type { DisplayLayout, DisplayPose } from './displayLayout';
-import { movedPose, type BeamFrame, type ChiefRay, type RayCrossing } from './geometry';
+import { amplify, drawnBeam } from './drawnBeam';
+import { movedPose, type BeamFrame, type ChiefRay } from './geometry';
 
 /** Thickness of a mirror or crystal substrate and side of a slit body, m (as in OASYS2). */
 const SUBSTRATE_THICKNESS = 0.01;
 const PLATE_SIZE = 0.1;
 /** Drawn when the file gives no outline. */
 const DEFAULT_BOUNDS = { width: 0.05, length: 0.1 };
-/** Keeps amplified motion on screen. */
-const MAX_DRAWN_OFFSET = 0.4;
-const MAX_DRAWN_ROTATION = Math.PI / 6;
+
+/** Opacity of the beam past a crystal that is off its Bragg angle. */
+const DIMMED_OPACITY = 0.5;
 
 /** Lab (z up, SHADOW) to three.js (y up). */
 const toThree = ([x, y, z]: Vec3) => new THREE.Vector3(x, z, -y);
 const basis = ({ x, y, z }: BeamFrame) =>
   new THREE.Matrix4().makeBasis(toThree(x), toThree(y), toThree(z));
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
-
-/** Exaggerate movements for drawing, within limits that keep everything on screen. */
-function amplify(live: BeamlineLiveState, gain: number): BeamlineLiveState {
-  return Object.fromEntries(
-    Object.entries(live).map(([index, state]) => [
-      index,
-      {
-        ...state,
-        movement: Object.fromEntries(
-          Object.entries(state.movement ?? {}).map(([axis, value]) => [
-            axis,
-            clamp(
-              value * gain,
-              axis.startsWith('rotation') ? MAX_DRAWN_ROTATION : MAX_DRAWN_OFFSET,
-            ),
-          ]),
-        ),
-      },
-    ]),
-  );
-}
 
 export type SceneStaticInput = {
   model: BeamlineModel;
@@ -153,7 +133,7 @@ export class BeamlineScene {
   /** Apply positions, beam and selection. Cheap: called on every PV update. */
   setLive({ live, ray, beamOn, motionGain, selected }: SceneLiveInput): void {
     if (!this.model || !this.layout) return;
-    const drawn = amplify(live, motionGain);
+    const drawn = amplify(this.model, this.layout, live, motionGain);
     this.views.forEach(({ outer, moving, body }, i) => {
       const state = live[i];
       const { center, axes } = movedPose(this.layout!.poses, drawn, i);
@@ -169,7 +149,7 @@ export class BeamlineScene {
       body.emissive.set(i === selected ? PALETTE.selected : '#000000');
       body.emissiveIntensity = i === selected ? 0.55 : 0;
     });
-    this.drawBeam(ray, beamOn, motionGain);
+    this.drawBeam(ray, beamOn, drawn, motionGain);
     this.requestDraw();
   }
 
@@ -318,17 +298,9 @@ export class BeamlineScene {
     );
   }
 
-  private drawBeam(ray: ChiefRay, beamOn: boolean, gain: number): void {
+  private drawBeam(ray: ChiefRay, beamOn: boolean, drawn: BeamlineLiveState, gain: number): void {
     disposeChildren(this.beam);
     const { poses, source, end } = this.layout!;
-    const place = (
-      { center, beamX, beamZ }: { center: Vec3; beamX: Vec3; beamZ: Vec3 },
-      crossing: RayCrossing,
-    ) =>
-      toThree(center)
-        .addScaledVector(toThree(beamX), clamp(crossing.x * gain, MAX_DRAWN_OFFSET))
-        .addScaledVector(toThree(beamZ), clamp(crossing.z * gain, MAX_DRAWN_OFFSET));
-
     const axis = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(
         [source, ...poses.map((p) => p.center), end.center].map(toThree),
@@ -343,15 +315,21 @@ export class BeamlineScene {
     this.beam.add(axis);
     if (!beamOn) return;
 
-    const lit = [toThree(source), ...ray.crossings.map((c, i) => place(poses[i], c))];
-    if (ray.end) lit.push(place(end, ray.end));
-    const material = new THREE.MeshBasicMaterial({ color: PALETTE.beam });
+    const path = drawnBeam(this.model!, this.layout!, ray, drawn, gain);
+    const lit = path.points.map(toThree);
+    const bright = new THREE.MeshBasicMaterial({ color: PALETTE.beam });
+    const dim = new THREE.MeshBasicMaterial({
+      color: PALETTE.beam,
+      transparent: true,
+      opacity: DIMMED_OPACITY,
+      depthWrite: false,
+    });
     for (let i = 1; i < lit.length; i++) {
       const drift = lit[i].clone().sub(lit[i - 1]);
       if (drift.length() < 1e-9) continue;
       const rod = new THREE.Mesh(
         new THREE.CylinderGeometry(this.beamRadius, this.beamRadius, drift.length(), 8),
-        material,
+        path.dimmedAfter !== null && i > path.dimmedAfter ? dim : bright,
       );
       rod.position
         .copy(lit[i])

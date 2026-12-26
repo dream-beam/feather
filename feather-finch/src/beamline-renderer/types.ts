@@ -43,12 +43,16 @@ export type BeamlineElement = {
   bounds: ElementBounds | null;
   surface: string | null;
   material: string | null;
+  /** Intrinsic relative bandwidth of a crystal reflection; null when not known. */
+  bandwidth: number | null;
 };
 
 export type BeamlineSource = {
   name: string;
   /** Length of the magnetic structure, m. Zero when not applicable. */
   length: number;
+  /** True when the file defines a single photon energy, so crystals can be off Bragg. */
+  isMonochromatic: boolean;
 };
 
 /**

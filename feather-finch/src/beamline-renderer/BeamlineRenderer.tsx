@@ -204,7 +204,9 @@ function BeamlineView({
   const isPartial = Object.values(live).some(({ status }) => status === 'disconnected');
   const beamPath = stopped
     ? `Beam ${ray.stopReason === 'missed' ? 'lost' : 'stopped'} at ${stopped.name}`
-    : 'Beam reaches the end';
+    : ray.detunedAt !== null
+      ? `Beam off the Bragg angle at ${model.elements[ray.detunedAt].name}`
+      : 'Beam reaches the end';
   const beamStatus =
     beamOn === null
       ? 'Beam state unknown'
@@ -305,7 +307,7 @@ function BeamlineView({
         )}
         {motionGain !== 1 && (
           <p className="pointer-events-none absolute bottom-1 right-2 text-xs text-slate-600">
-            Motion drawn ×{motionGain}
+            Motion drawn up to ×{motionGain}
           </p>
         )}
         {selected !== null && (

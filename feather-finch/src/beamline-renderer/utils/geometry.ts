@@ -185,6 +185,13 @@ export type RayCrossing = {
 export type ChiefRay = {
   /** One entry per element reached, in order. */
   crossings: RayCrossing[];
+  /**
+   * Offsets of the outgoing ray, extended back to the plane through each element's
+   * nominal centre. Differs from `crossings` when the element is displaced.
+   */
+  exits: RayCrossing[];
+  /** First crystal hit outside its Bragg range, or null. The ray is still followed. */
+  detunedAt: number | null;
   /** Offset at the final image plane; null when the ray never gets there. */
   end: RayCrossing | null;
   /** Element that stopped the ray, or null. */
@@ -223,6 +230,8 @@ export function traceChiefRay(
   let point: Vec3 = [0, 0, 0];
   let direction: Vec3 = [0, 1, 0];
   const crossings: RayCrossing[] = [];
+  const exits: RayCrossing[] = [];
+  let detunedAt: number | null = null;
   const nominal = geometry.poses.map(({ center, axes, beamIn }) => ({
     center,
     axes,
@@ -234,6 +243,8 @@ export function traceChiefRay(
     const state = live[element.index];
     const stop = (stopReason: 'blocked' | 'missed'): ChiefRay => ({
       crossings,
+      exits,
+      detunedAt,
       end: null,
       stoppedAt: element.index,
       stopReason,
@@ -259,6 +270,15 @@ export function traceChiefRay(
       }
     }
 
+    if (detunedAt === null && model.source.isMonochromatic && element.bandwidth !== null) {
+      // Half the Darwin width: bandwidth x tan(Bragg angle) / 2.
+      const nominal = Math.PI / 2 - element.angleIn;
+      const detuning = Math.asin(Math.min(1, Math.abs(approach))) - nominal;
+      if (Math.abs(detuning) > (element.bandwidth * Math.tan(nominal)) / 2) {
+        detunedAt = element.index;
+      }
+    }
+
     // Tangential momentum changes by a fixed amount: zero for a mirror or a
     // symmetric crystal, the grating vector for a grating.
     const nominalChange = sub(pose.beamOut.y, pose.beamIn.y);
@@ -268,11 +288,14 @@ export function traceChiefRay(
     if (remaining < 0) return stop('missed');
     const side = Math.sign(dot(pose.beamOut.y, pose.axes.z)) || 1;
     direction = combine([tx, ty, side * Math.sqrt(remaining)], x, y, z);
+    exits.push(crossPlane(point, direction, pose.center, pose.beamOut));
   }
 
   const { center, frame } = geometry.end;
   return {
     crossings,
+    exits,
+    detunedAt,
     end: crossPlane(point, direction, center, frame),
     stoppedAt: null,
     stopReason: null,

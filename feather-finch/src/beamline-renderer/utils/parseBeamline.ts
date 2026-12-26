@@ -53,6 +53,28 @@ const TRANSMISSIVE: ReadonlySet<ElementKind> = new Set([
   'screen',
 ]);
 
+/**
+ * Intrinsic relative bandwidths (Darwin width / tan of the Bragg angle), nearly
+ * independent of energy. From xraylib structure factors at 8 keV.
+ */
+const CRYSTAL_BANDWIDTHS: Record<string, number> = {
+  'Si 111': 1.35e-4,
+  'Si 220': 5.93e-5,
+  'Si 311': 2.86e-5,
+  'Si 400': 2.57e-5,
+  'Si 333': 9.28e-6,
+  'Ge 111': 3.14e-4,
+  'Ge 220': 1.44e-4,
+  'Diamond 111': 5.8e-5,
+  'Diamond 220': 2.0e-5,
+};
+
+function parseBandwidth(oe: Json, kind: ElementKind): number | null {
+  if (kind !== 'crystal') return null;
+  const hkl = [oe.miller_index_h, oe.miller_index_k, oe.miller_index_l].join('');
+  return CRYSTAL_BANDWIDTHS[`${toText(oe.material)} ${hkl}`] ?? null;
+}
+
 function boundingBox(boxes: ElementBounds[]): ElementBounds | null {
   if (boxes.length === 0) return null;
   return {
@@ -143,7 +165,13 @@ function parseSource(source: unknown): BeamlineSource {
     [/Wiggler/, 'Wiggler'],
     [/Bending|BM/, 'Bending magnet'],
   ];
-  return { name: known.find(([pattern]) => pattern.test(names))?.[1] ?? 'Source', length };
+  // shadow4 names it "Single line"; other files do not say, and are taken as broadband.
+  const isMonochromatic = isObject(source) && source.energy_distribution === 'Single line';
+  return {
+    isMonochromatic,
+    name: known.find(([pattern]) => pattern.test(names))?.[1] ?? 'Source',
+    length,
+  };
 }
 
 /**
@@ -212,6 +240,7 @@ export function parseBeamline(input: unknown): BeamlineModel {
       bounds,
       surface: classNameOf(oe.surface_shape) || null,
       material: toText(oe.coating) ?? toText(oe.material),
+      bandwidth: parseBandwidth(oe, kind),
     };
   });
 

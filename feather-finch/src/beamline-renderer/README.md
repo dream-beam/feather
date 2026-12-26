@@ -57,6 +57,15 @@ The solid line is a chief ray traced through the elements at their current posit
 an aperture it misses. Surfaces are treated as flat at the pole: it shows steering, not focusing
 or flux. The dashed line is the nominal optical axis.
 
+Past a crystal that is off its Bragg angle by more than half its Darwin width, the beam is drawn at
+50% opacity. This needs a source with a single photon energy ("Single line" in shadow4): with a
+broadband source, turning a monochromator selects another energy instead of losing the beam. Common
+reflections of Si, Ge and diamond are known; other crystals never dim the beam.
+
+`motionGain` exaggerates motion in the drawing only. Elements that carry others, like a channel
+cut, are held to smaller motions, so that the beam still meets both faces. Read exact offsets in the
+details card.
+
 ## Differences from the OASYS2 renderer
 
 - **Azimuths.** shadow4 measures each azimuth from the previous element's frame; OASYS2 draws them

@@ -8,6 +8,9 @@ export type DisplayPose = {
   /** Transverse axes of the incoming beam, for drawing chief-ray offsets. */
   beamX: Vec3;
   beamZ: Vec3;
+  /** Same for the outgoing beam. */
+  exitX: Vec3;
+  exitZ: Vec3;
   /** Longest element that fits before touching its neighbours, display units. */
   room: number;
 };
@@ -72,6 +75,7 @@ export function computeDisplayLayout(
     source: points[0],
     poses: poses.map((pose, i) => {
       const beam = mapFrame(pose.beamIn);
+      const exit = mapFrame(pose.beamOut);
       // The last drift may be zero; it is then no constraint.
       const neighbours = [gap(i), gap(i + 1)].filter((length) => length > 0);
       return {
@@ -79,6 +83,8 @@ export function computeDisplayLayout(
         axes: mapFrame(pose.axes),
         beamX: beam.x,
         beamZ: beam.z,
+        exitX: exit.x,
+        exitZ: exit.z,
         room: neighbours.length > 0 ? Math.min(...neighbours) : Infinity,
       };
     }),
